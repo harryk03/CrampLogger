@@ -453,6 +453,10 @@ const PRESET_MEDS = [
   {name:'Ferro Supreme', kind:'Regular', dose:'Iron 24mg · 1 capsule', img:'img/ferro-supreme.jpg'},
   {name:'Total Restore', kind:'Regular', dose:'Gut lining · 3 capsules', img:'img/total-restore.jpg'},
   {name:'Aloe Juice', kind:'Regular', dose:'Aloe Vera of Australia', img:'img/aloe-juice.jpg'},
+  {name:'Clinical Gut Relief', kind:'Regular', dose:'1 scoop in 200 mL water', img:'img/gut-relief.jpg'},
+  {name:'Ashwagandha X Energy', kind:'Regular', dose:'1 capsule', img:'img/ashwagandha.jpg'},
+  {name:'Creatine', kind:'Regular', dose:'Monohydrate · 1 serve', img:'img/creatine.jpg'},
+  {name:'Plant Protein', kind:'Regular', dose:'Golden Chai · 25g protein', img:'img/plant-protein.jpg'},
 ];
 /* Buttons that log an existing entry type with preset details. */
 const TILES = {
@@ -466,6 +470,7 @@ function tileMatch(t, e) {
 }
 const PRESET_PROBIOTICS = [
   {name:'UltraBiotic 60', dose:'60 billion CFU · 1 capsule', img:'img/ultrabiotic-60.jpg'},
+  {name:'UltraFlora IBS Soothe', dose:'20 billion CFU · 1–2 capsules', img:'img/ultraflora-ibs.jpg'},
 ];
 const presetInfo = n => [...PRESET_MEDS, ...PRESET_PROBIOTICS].find(p => p.name.toLowerCase() === String(n || '').toLowerCase()) || {};
 function pickGrid(list, attr, selected) {
