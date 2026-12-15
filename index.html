@@ -440,7 +440,7 @@ const SYMPTOMS = ['cramps','severe','nausea','morning'];
 const GUT = ['cramps','severe','nausea'];
 const GROUPS = [
   ['Symptoms', ['cramps','severe','nausea','morning'], 'sym'],
-  ['Food & drink', ['meal','snack','glass','bottle','alcohol']],
+  ['Food & drink', ['meal','snack','alcohol','water']],
   ['Meds & supplements', ['med','probiotic']],
   ['Body & habits', ['cigarette','bowel','sleep','stress','exercise']],
 ];
@@ -460,17 +460,11 @@ const PRESET_MEDS = [
 ];
 /* Buttons that log an existing entry type with preset details. */
 const TILES = {
-  snack: {label:'Snack', c:'--snack', type:'meal', preset:{mealType:'Snack', portion:'Small'}},
-  glass: {label:'Glass of water', c:'--water', type:'water', preset:{unit:'glass'}, instant:true},
-  bottle: {label:'Bottle of water', c:'--water', type:'water', preset:{unit:'bottle'}, instant:true},
-};
+  snack: {label:'Snack', c:'--snack', type:'meal', preset:{mealType:'Snack', portion:'Small'}},};
 const tileInfo = t => TILES[t] || TYPES[t];
 function tileMatch(t, e) {
   if (t === 'snack') return e.type === 'meal' && e.mealType === 'Snack';
-  if (t === 'meal') return e.type === 'meal' && e.mealType !== 'Snack';
-  if (t === 'glass') return e.type === 'water' && e.unit !== 'bottle';
-  if (t === 'bottle') return e.type === 'water' && e.unit === 'bottle';
-  return e.type === t;
+  if (t === 'meal') return e.type === 'meal' && e.mealType !== 'Snack';  return e.type === t;
 }
 const PRESET_PROBIOTICS = [
   {name:'UltraBiotic 60', dose:'60 billion CFU · 1 capsule', img:'img/ultrabiotic-60.jpg'},
@@ -651,9 +645,14 @@ function renderLog() {
     const todays = all.filter(e => tileMatch(b.dataset.type, e) && dayKey(e.t) === today);
     const meta = b.querySelector('.tile-meta');
     if (todays.length) {
-      const summed = ['cigarette','glass','bottle'].includes(b.dataset.type);
-      const n = summed ? todays.reduce((a, e) => a + (e.count || 1), 0) : todays.length;
-      meta.textContent = `${n} today · last ${fmtTime(todays[todays.length-1].t)}`;
+      const last = fmtTime(todays[todays.length-1].t);
+      if (b.dataset.type === 'water') {
+        const sum = u => todays.filter(e => (e.unit === 'bottle') === (u === 'bottle')).reduce((a, e) => a + (e.count || 1), 0);
+        meta.textContent = [sum('glass') && waterText(sum('glass'), 'glass'), sum('bottle') && waterText(sum('bottle'), 'bottle')].filter(Boolean).join(', ') + ` · last ${last}`;
+      } else {
+        const n = b.dataset.type === 'cigarette' ? todays.reduce((a, e) => a + (e.count || 1), 0) : todays.length;
+        meta.textContent = `${n} today · last ${last}`;
+      }
       b.classList.add('has');
     } else { meta.textContent = 'Not today'; b.classList.remove('has'); }
   });
@@ -675,6 +674,7 @@ function quickLog(tile, el) {
   if (type === 'meal') { e.mealType = guessMealType(e.t); e.portion = 'Normal'; e.tags = []; }
   if (info && info.preset) Object.assign(e, info.preset);
   if (type === 'alcohol' || type === 'water' || type === 'cigarette') e.count = 1;
+  if (type === 'water') e.unit = 'glass';
   if (type === 'med') {
     e.kind = 'As needed';
     if (state.meds.length === 1) { e.med = state.meds[0].name; e.kind = state.meds[0].kind || 'As needed'; }
@@ -686,12 +686,6 @@ function quickLog(tile, el) {
   save(); haptic();
   if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   render();
-  if (info && info.instant) {
-    const today = dayKey(Date.now());
-    const total = state.entries.filter(x => tileMatch(tile, x) && dayKey(x.t) === today).reduce((a, x) => a + (x.count || 1), 0);
-    toast(`+1 ${e.unit === 'bottle' ? 'bottle' : 'glass'} · ${waterText(total, e.unit)} today`, 'Undo', () => { removeEntry(e); render(); toast('Removed'); });
-    return;
-  }
   openSheet(e, true);
 }
 function waterText(n, unit) {
@@ -751,7 +745,8 @@ function fieldsFor(e) {
     }
     case 'alcohol': out.push(stepField('count', e.count, 'How many drinks?', 'Standard drinks', 1, 1, 20)); break;
     case 'water':
-      out.push(segField('unit', ['glass','bottle'], e.unit === 'bottle' ? 'bottle' : 'glass', 'Glass or bottle', false));
+      out.push(`<div class="field"><div class="flabel">Quick pick</div><div class="chips">${[['glass','Glass'],['bottle','Bottle']].map(([v, l]) =>
+        `<button type="button" class="chip ${(e.unit === 'bottle' ? 'bottle' : 'glass') === v ? 'on' : ''}" data-seg="unit" data-val="${v}">${l}</button>`).join('')}</div></div>`);
       out.push(stepField('count', e.count, 'How many?', e.unit === 'bottle' ? 'Bottles' : 'Glasses', 1, 1, 20));
       break;
     case 'cigarette': {
@@ -888,7 +883,7 @@ $('#sheet-body').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || !cur) return;
   const e = cur;
   if (b.dataset.num) { const f = b.dataset.num, v = Number(b.dataset.val); if (e[f] === v) delete e[f]; else e[f] = v; }
-  else if (b.dataset.seg) { const f = b.dataset.seg, v = b.dataset.val; if (e[f] === v && !['kind','mealType'].includes(f)) delete e[f]; else e[f] = v; if (f === 'kind' && v !== 'As needed') delete e.helped; }
+  else if (b.dataset.seg) { const f = b.dataset.seg, v = b.dataset.val; if (e[f] === v && !['kind','mealType','unit'].includes(f)) delete e[f]; else e[f] = v; if (f === 'kind' && v !== 'As needed') delete e.helped; }
   else if (b.dataset.tag) { const t = b.dataset.tag; e.tags = e.tags || []; e.tags = e.tags.includes(t) ? e.tags.filter(x => x !== t) : [...e.tags, t]; }
   else if (b.dataset.step) {
     const f = b.dataset.step, d = Number(b.dataset.d), mn = Number(b.dataset.min), mx = Number(b.dataset.max);
