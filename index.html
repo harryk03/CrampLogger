@@ -440,7 +440,7 @@ const SYMPTOMS = ['cramps','severe','nausea','morning'];
 const GUT = ['cramps','severe','nausea'];
 const GROUPS = [
   ['Symptoms', ['cramps','severe','nausea','morning'], 'sym'],
-  ['Food & drink', ['meal','snack','alcohol','water']],
+  ['Food & drink', ['meal','snack','glass','bottle','alcohol']],
   ['Meds & supplements', ['med','probiotic']],
   ['Body & habits', ['cigarette','bowel','sleep','stress','exercise']],
 ];
@@ -461,11 +461,15 @@ const PRESET_MEDS = [
 /* Buttons that log an existing entry type with preset details. */
 const TILES = {
   snack: {label:'Snack', c:'--snack', type:'meal', preset:{mealType:'Snack', portion:'Small'}},
+  glass: {label:'Glass of water', c:'--water', type:'water', preset:{unit:'glass'}, instant:true},
+  bottle: {label:'Bottle of water', c:'--water', type:'water', preset:{unit:'bottle'}, instant:true},
 };
 const tileInfo = t => TILES[t] || TYPES[t];
 function tileMatch(t, e) {
   if (t === 'snack') return e.type === 'meal' && e.mealType === 'Snack';
   if (t === 'meal') return e.type === 'meal' && e.mealType !== 'Snack';
+  if (t === 'glass') return e.type === 'water' && e.unit !== 'bottle';
+  if (t === 'bottle') return e.type === 'water' && e.unit === 'bottle';
   return e.type === t;
 }
 const PRESET_PROBIOTICS = [
@@ -567,7 +571,7 @@ function details(e) {
       if (e.tags && e.tags.length) p.push(e.tags.join(', '));
       break;
     case 'alcohol': if (e.count) p.push(e.count + (e.count === 1 ? ' drink' : ' drinks')); break;
-    case 'water': if (e.count) p.push(e.count + (e.count === 1 ? ' glass' : ' glasses')); break;
+    case 'water': if (e.count) p.push(waterText(e.count, e.unit)); break;
     case 'cigarette': if (e.count > 1) p.push(e.count + ' cigarettes'); break;
     case 'med':
       if (e.med) p.push(e.med);
@@ -647,7 +651,8 @@ function renderLog() {
     const todays = all.filter(e => tileMatch(b.dataset.type, e) && dayKey(e.t) === today);
     const meta = b.querySelector('.tile-meta');
     if (todays.length) {
-      const n = b.dataset.type === 'cigarette' ? todays.reduce((a, e) => a + (e.count || 1), 0) : todays.length;
+      const summed = ['cigarette','glass','bottle'].includes(b.dataset.type);
+      const n = summed ? todays.reduce((a, e) => a + (e.count || 1), 0) : todays.length;
       meta.textContent = `${n} today · last ${fmtTime(todays[todays.length-1].t)}`;
       b.classList.add('has');
     } else { meta.textContent = 'Not today'; b.classList.remove('has'); }
@@ -681,7 +686,16 @@ function quickLog(tile, el) {
   save(); haptic();
   if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   render();
+  if (info && info.instant) {
+    const today = dayKey(Date.now());
+    const total = state.entries.filter(x => tileMatch(tile, x) && dayKey(x.t) === today).reduce((a, x) => a + (x.count || 1), 0);
+    toast(`+1 ${e.unit === 'bottle' ? 'bottle' : 'glass'} · ${waterText(total, e.unit)} today`, 'Undo', () => { removeEntry(e); render(); toast('Removed'); });
+    return;
+  }
   openSheet(e, true);
+}
+function waterText(n, unit) {
+  return n + (unit === 'bottle' ? (n === 1 ? ' bottle' : ' bottles') : (n === 1 ? ' glass' : ' glasses'));
 }
 
 /* ---------- entry sheet ---------- */
@@ -736,7 +750,10 @@ function fieldsFor(e) {
       break;
     }
     case 'alcohol': out.push(stepField('count', e.count, 'How many drinks?', 'Standard drinks', 1, 1, 20)); break;
-    case 'water': out.push(stepField('count', e.count, 'How much?', 'Glasses', 1, 1, 20)); break;
+    case 'water':
+      out.push(segField('unit', ['glass','bottle'], e.unit === 'bottle' ? 'bottle' : 'glass', 'Glass or bottle', false));
+      out.push(stepField('count', e.count, 'How many?', e.unit === 'bottle' ? 'Bottles' : 'Glasses', 1, 1, 20));
+      break;
     case 'cigarette': {
       out.push(stepField('count', e.count, 'How many?', 'Cigarettes', 1, 1, 40));
       const lm = all.filter(m => m.type === 'meal' && m.t <= e.t).pop();
@@ -1056,6 +1073,12 @@ function doctorText() {
   if (meals.length) habit.push(`- Meals logged: ${meals.length}${gaps.length ? `, typical gap between meals ${hr1(median(gaps))}` : ''}`);
   if (coffee) habit.push(`- Coffees: ${coffee}`);
   if (drinks) habit.push(`- Alcoholic drinks: ${drinks}`);
+  const waters = list.filter(e => e.type === 'water');
+  if (waters.length) {
+    const g = waters.filter(e => e.unit !== 'bottle').reduce((a, e) => a + (e.count || 1), 0);
+    const bt = waters.filter(e => e.unit === 'bottle').reduce((a, e) => a + (e.count || 1), 0);
+    habit.push(`- Water: ${[g && waterText(g, 'glass'), bt && waterText(bt, 'bottle')].filter(Boolean).join(' and ')}`);
+  }
   const cigs = list.filter(e => e.type === 'cigarette');
   if (cigs.length) {
     const total = cigs.reduce((a, e) => a + (e.count || 1), 0), days = new Set(cigs.map(e => dayKey(e.t))).size;
