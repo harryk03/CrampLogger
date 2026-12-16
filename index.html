@@ -212,6 +212,15 @@ textarea.mono{font:13px/1.45 var(--mono);min-height:46vh}
 .scale button.on{background:color-mix(in srgb,var(--c) 30%,var(--surface-2));color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--c)}
 .scale button.on small{color:var(--fg)}
 .scale button:active{transform:scale(.95)}
+.paste-btn{margin-top:12px;padding:8px 14px;font-size:14px;color:var(--accent)}
+#isheet-in{min-height:52px;max-height:84px;font-size:12px;resize:none}
+.imp-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.imp-row{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface-2)}
+.imp-row .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+.imp-row .tx{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14.5px}
+.imp-row small{color:var(--fg-2);font-size:13px;overflow-wrap:anywhere}
+.imp-row.dup{opacity:.5}
+.btn:disabled{opacity:.45}
 .hint{font-size:13.5px;color:var(--fg-2);padding:10px 12px;border-radius:12px;background:var(--surface-2)}
 input[type="datetime-local"].text-in{min-height:46px}
 
@@ -246,6 +255,7 @@ input[type="datetime-local"].text-in{min-height:46px}
       <p class="eyebrow" id="today-date">Today</p>
       <h1 id="h-log">Log</h1>
       <p class="sub" id="last-meal"></p>
+      <button type="button" class="btn paste-btn" id="paste-btn">Paste from assistant</button>
     </div>
     <div id="followups" class="insights"></div>
     <div id="groups" class="view"></div>
@@ -409,6 +419,22 @@ input[type="datetime-local"].text-in{min-height:46px}
     <button type="button" class="btn" id="tsheet-close">Close</button>
     <button type="button" class="btn" id="tsheet-share" hidden>Share</button>
     <button type="button" class="btn primary grow" id="tsheet-copy">Copy</button>
+  </div>
+</div>
+
+<div class="sheet" id="isheet" role="dialog" aria-modal="true" aria-labelledby="isheet-title">
+  <div class="sheet-grab" id="isheet-grab">
+    <div class="handle"></div>
+    <div class="sheet-head"><div class="t"><h3 id="isheet-title">Add from assistant</h3><p id="isheet-sub">Paste the link or code your assistant gave you.</p></div></div>
+  </div>
+  <div class="sheet-body">
+    <textarea class="text-in mono" id="isheet-in" rows="3" placeholder="Paste here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div id="isheet-list" class="imp-list"></div>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn" id="isheet-close">Cancel</button>
+    <button type="button" class="btn" id="isheet-paste">Paste</button>
+    <button type="button" class="btn primary grow" id="isheet-add" disabled>Add</button>
   </div>
 </div>
 
@@ -613,7 +639,7 @@ function setTab(t, push = true) {
   window.scrollTo(0, 0);
 }
 $$('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-window.addEventListener('hashchange', () => setTab(location.hash.slice(1), false));
+window.addEventListener('hashchange', () => { if (!checkImportHash()) setTab(location.hash.slice(1), false); });
 
 function render() {
   if (tab === 'log') renderLog();
@@ -974,6 +1000,131 @@ $('#tsheet-copy').addEventListener('click', () => {
 });
 $('#tsheet-share').addEventListener('click', () => {
   try { navigator.share({title: $('#tsheet-title').textContent, text: $('#tsheet-text').value}).catch(() => {}); } catch (e) {}
+});
+
+/* ---------- import from an assistant (link or pasted code) ---------- */
+const ALIAS = {cramp:'cramps', 'severe cramps':'severe', severe_cramps:'severe', 'morning irritation':'morning', morning_irritation:'morning',
+  food:'meal', drink:'alcohol', medication:'med', medicine:'med', supplement:'med', smoke:'cigarette', smoking:'cigarette', poo:'bowel'};
+function decodePayload(text) {
+  text = (text || '').trim();
+  if (!text) return null;
+  const m = text.match(/#add=(\S+)/);
+  const p = m ? m[1] : text;
+  const b64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    return new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))); };
+  for (const f of [() => p, () => decodeURIComponent(p), () => b64(p), () => decodeURIComponent(p.replace(/\+/g, ' '))]) {
+    try { const v = JSON.parse(f()); if (v && typeof v === 'object') return Array.isArray(v) ? v : (Array.isArray(v.entries) ? v.entries : [v]); } catch (e) {}
+  }
+  return [];
+}
+function hashStr(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+function cleanImport(r) {
+  if (!r || typeof r !== 'object') return null;
+  let type = String(r.type || '').toLowerCase().trim();
+  type = ALIAS[type] || type;
+  const snack = type === 'snack';
+  if (snack) type = 'meal';
+  if (!TYPES[type] || type === 'coffee') return null;
+  const tv = r.time != null ? r.time : r.t;
+  const t = typeof tv === 'number' ? tv : Date.parse(String(tv || ''));
+  if (!isFinite(t)) return null;
+  const str = (v, n = 300) => typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined;
+  const num = (v, lo, hi, step = 1) => { const n = Number(v); return v != null && v !== '' && isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n / step) * step)) : undefined; };
+  const pick = (v, list) => list.find(x => typeof v === 'string' && x.toLowerCase() === v.toLowerCase().trim());
+  const e = {type, t};
+  switch (type) {
+    case 'cramps': case 'severe': case 'nausea': case 'morning': e.sev = num(r.sev != null ? r.sev : r.severity, 1, 5); break;
+    case 'meal':
+      e.food = str(r.food);
+      e.mealType = snack ? 'Snack' : (pick(r.mealType, ['Breakfast','Lunch','Dinner','Snack']) || guessMealType(t));
+      e.portion = pick(r.portion, ['Small','Normal','Big']) || (snack ? 'Small' : 'Normal');
+      e.tags = (Array.isArray(r.tags) ? r.tags : []).map(x => pick(x, TAGS)).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+      break;
+    case 'alcohol': case 'cigarette': e.count = num(r.count, 1, 40) || 1; break;
+    case 'water': e.count = num(r.count, 1, 20) || 1; e.unit = String(r.unit || '').toLowerCase().startsWith('bottle') ? 'bottle' : 'glass'; break;
+    case 'med': {
+      const name = str(r.med || r.name, 80);
+      const known = name && state.meds.find(m => m.name.toLowerCase() === name.toLowerCase());
+      e.med = known ? known.name : name;
+      e.kind = known ? (known.kind || 'As needed') : (pick(r.kind, ['As needed','Regular']) || 'As needed');
+      const h = pick(r.helped, ['Yes','A bit','No']); if (h && e.kind === 'As needed') e.helped = h;
+      break;
+    }
+    case 'probiotic': {
+      const name = str(r.name || r.med, 80);
+      const known = name && state.probiotics.find(p => p.name.toLowerCase() === name.toLowerCase());
+      e.name = known ? known.name : name;
+      break;
+    }
+    case 'bowel': e.kind = pick(r.kind, ['Normal','Loose','Hard']); break;
+    case 'sleep': e.hours = num(r.hours, 0, 16, 0.5); e.quality = num(r.quality, 1, 5); break;
+    case 'stress': e.level = num(r.level, 1, 5); break;
+    case 'exercise': e.mins = num(r.mins, 1, 300); break;
+  }
+  e.note = str(r.note, 1000);
+  Object.keys(e).forEach(k => e[k] === undefined && delete e[k]);
+  const given = str(r.id, 80);
+  e.id = 'a-' + (given ? given.replace(/[^\w.-]/g, '') : hashStr(JSON.stringify([type, t, e.food || e.med || e.name || '', e.note || ''])));
+  return e;
+}
+let pending = [];
+function previewImport() {
+  const raw = decodePayload($('#isheet-in').value);
+  const list = $('#isheet-list'), add = $('#isheet-add');
+  pending = [];
+  if (raw === null) { list.innerHTML = ''; add.disabled = true; add.textContent = 'Add'; return; }
+  const items = raw.map(cleanImport);
+  const bad = items.filter(x => !x).length;
+  const seen = new Set();
+  const rows = items.filter(Boolean).map(e => {
+    const dup = !!byId(e.id) || seen.has(e.id); seen.add(e.id);
+    if (!dup) pending.push(e);
+    const name = e.type === 'meal' && e.mealType === 'Snack' ? 'Snack' : label(e.type);
+    const c = e.type === 'meal' && e.mealType === 'Snack' ? '--snack' : TYPES[e.type].c;
+    return `<div class="imp-row${dup ? ' dup' : ''}"><span class="dot" style="background:var(${c})"></span><span class="tx">
+      <span>${esc(name)} · ${esc(dayLabel(e.t))} ${esc(fmtTime(e.t))}${dup ? ' · already added' : ''}</span>
+      ${details(e).length ? `<small>${esc(details(e).join(' · '))}</small>` : ''}</span></div>`;
+  });
+  list.innerHTML = rows.join('') + (bad || !items.length ? `<div class="hint">${!items.length ? 'Nothing readable in that. Check you copied the whole link or code.' : `Skipped ${bad} ${bad === 1 ? 'item' : 'items'} I couldn’t read.`}</div>` : '');
+  add.disabled = !pending.length;
+  add.textContent = pending.length ? `Add ${pending.length} ${pending.length === 1 ? 'entry' : 'entries'}` : 'Add';
+}
+function openImport(text) {
+  $('#isheet-in').value = text || '';
+  previewImport();
+  show(isheet);
+}
+function pasteImport() {
+  const ta = $('#isheet-in');
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(t => { ta.value = t; previewImport(); }, () => ta.focus());
+      return;
+    }
+  } catch (e) {}
+  ta.focus();
+}
+function checkImportHash() {
+  if (!location.hash.startsWith('#add=')) return false;
+  const text = location.href;
+  try { history.replaceState(null, '', '#log'); } catch (e) {}
+  setTab('log', false);
+  openImport(text);
+  return true;
+}
+const isheet = $('#isheet');
+attachDrag($('#isheet-grab'), isheet, () => hide(isheet));
+$('#isheet-in').addEventListener('input', previewImport);
+$('#isheet-close').addEventListener('click', () => hide(isheet));
+$('#isheet-paste').addEventListener('click', pasteImport);
+$('#paste-btn').addEventListener('click', () => { openImport(''); pasteImport(); });
+$('#isheet-add').addEventListener('click', () => {
+  const added = pending.filter(e => !byId(e.id));
+  if (!added.length) return hide(isheet);
+  state.entries.push(...added); save(); haptic(); hide(isheet); render();
+  toast(`Added ${added.length} ${added.length === 1 ? 'entry' : 'entries'}`, 'Undo', () => {
+    const ids = new Set(added.map(e => e.id)); state.entries = state.entries.filter(e => !ids.has(e.id)); save(); render(); toast('Removed');
+  });
 });
 
 /* ---------- HISTORY ---------- */
@@ -1425,7 +1576,7 @@ function sampleData() {
 /* ---------- boot ---------- */
 if (applyPresets()) save();
 buildTiles();
-setTab((location.hash || '#log').slice(1), false);
+if (!checkImportHash()) setTab((location.hash || '#log').slice(1), false);
 setInterval(() => { if (tab === 'log' && !openSheetEl) renderLog(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !openSheetEl) render(); });
 
