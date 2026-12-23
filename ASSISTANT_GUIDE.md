@@ -62,6 +62,7 @@ Every entry needs `type` and `time`.
 - Ashwagandha X Energy
 - Creatine
 - Plant Protein
+- Travelan
 
 Unknown fields are ignored. An entry with a bad `type` or `time` is skipped, and the app says so.
 
