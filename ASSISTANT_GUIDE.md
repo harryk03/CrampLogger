@@ -63,6 +63,8 @@ Every entry needs `type` and `time`.
 - Creatine
 - Plant Protein
 - Travelan
+- Inclarin 10mg
+- Indexon 0.5mg
 
 Unknown fields are ignored. An entry with a bad `type` or `time` is skipped, and the app says so.
 
