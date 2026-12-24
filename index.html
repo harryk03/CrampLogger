@@ -96,6 +96,14 @@ section.block{display:flex;flex-direction:column}
 .pick-t small{font-size:12px;color:var(--fg-2);line-height:1.25}
 .li .pick-img{width:42px;height:42px;font-size:17px}
 .li .lead{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.doses{display:flex;flex-direction:column;gap:8px}
+.dose-row{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-radius:14px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
+.dose-n{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.dose-n b{font-size:14.5px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.dose-n small{font-size:12.5px;color:var(--fg-2);line-height:1.25}
+.dose-row .seg{flex:none;flex-wrap:nowrap;background:var(--surface-3)}
+.dose-row .seg button{flex:none;width:46px;font-weight:700}
+.dose-row .seg button.on{background:color-mix(in srgb,var(--c,var(--accent)) 30%,var(--surface-2))}
 .kind-btn{padding:6px 10px;border-radius:999px;background:var(--surface-2);font-size:12.5px;font-weight:600;color:var(--fg-2);flex:none}
 
 /* History */
@@ -474,18 +482,19 @@ const TAGS = ['Dairy','Gluten / wheat','Spicy','Greasy / fried','Onion / garlic'
 
 /* Preloaded choices. Each preset is added once; removing it in More keeps it removed. */
 const PRESET_MEDS = [
-  {name:'Buscopan 10mg', kind:'As needed', dose:'Hyoscine butylbromide'},
-  {name:'Activated Charcoal', kind:'As needed', dose:'260mg · 4 capsules', img:'img/charcoal.jpg'},
-  {name:'Ferro Supreme', kind:'Regular', dose:'Iron 24mg · 1 capsule', img:'img/ferro-supreme.jpg'},
-  {name:'Total Restore', kind:'Regular', dose:'Gut lining · 3 capsules', img:'img/total-restore.jpg'},
-  {name:'Aloe Juice', kind:'Regular', dose:'Aloe Vera of Australia', img:'img/aloe-juice.jpg'},
-  {name:'Clinical Gut Relief', kind:'Regular', dose:'1 scoop in 200 mL water', img:'img/gut-relief.jpg'},
-  {name:'Ashwagandha X Energy', kind:'Regular', dose:'1 capsule', img:'img/ashwagandha.jpg'},
-  {name:'Creatine', kind:'Regular', dose:'Monohydrate · 1 serve', img:'img/creatine.jpg'},
-  {name:'Plant Protein', kind:'Regular', dose:'Golden Chai · 25g protein', img:'img/plant-protein.jpg'},
-  {name:'Travelan', kind:'Regular', dose:'Colostrum 200mg · 1 caplet before each meal'},
-  {name:'Inclarin 10mg', kind:'Regular', dose:'Antihistamine · 1 tablet once daily, after a meal'},
-  {name:'Indexon 0.5mg', kind:'Regular', dose:'Dexamethasone · 1 tablet 3 times daily, after meals'},
+  {name:'Buscopan 10mg', kind:'As needed', dose:'Hyoscine butylbromide', per:[1,'tablet',10,'mg']},
+  {name:'Activated Charcoal', kind:'As needed', dose:'260mg · 4 capsules', img:'img/charcoal.jpg', per:[4,'capsule',260,'mg','charcoal']},
+  {name:'Ferro Supreme', kind:'Regular', dose:'Iron 24mg · 1 capsule', img:'img/ferro-supreme.jpg', per:[1,'capsule',24,'mg','iron']},
+  {name:'Iron Gummies', kind:'Regular', dose:'Health Care Bear · Iron 12mg · 1 gummy', img:'img/iron-gummies.jpg', per:[1,'gummy',12,'mg','iron']},
+  {name:'Total Restore', kind:'Regular', dose:'Gut lining · 3 capsules', img:'img/total-restore.jpg', per:[3,'capsule']},
+  {name:'Aloe Juice', kind:'Regular', dose:'Aloe Vera of Australia', img:'img/aloe-juice.jpg', per:[1,'serve']},
+  {name:'Clinical Gut Relief', kind:'Regular', dose:'1 scoop in 200 mL water', img:'img/gut-relief.jpg', per:[1,'scoop']},
+  {name:'Ashwagandha X Energy', kind:'Regular', dose:'1 capsule', img:'img/ashwagandha.jpg', per:[1,'capsule']},
+  {name:'Creatine', kind:'Regular', dose:'Monohydrate · 1 serve', img:'img/creatine.jpg', per:[1,'serve']},
+  {name:'Plant Protein', kind:'Regular', dose:'Golden Chai · 25g protein', img:'img/plant-protein.jpg', per:[1,'serve',25,'g','protein']},
+  {name:'Travelan', kind:'Regular', dose:'Colostrum 200mg · 1 caplet before each meal', per:[1,'caplet',200,'mg','colostrum']},
+  {name:'Inclarin 10mg', kind:'Regular', dose:'Antihistamine · 1 tablet once daily, after a meal', per:[1,'tablet',10,'mg']},
+  {name:'Indexon 0.5mg', kind:'Regular', dose:'Dexamethasone · 1 tablet 3 times daily, after meals', per:[1,'tablet',0.5,'mg']},
 ];
 /* Buttons that log an existing entry type with preset details. */
 const TILES = {
@@ -496,10 +505,33 @@ function tileMatch(t, e) {
   if (t === 'meal') return e.type === 'meal' && e.mealType !== 'Snack';  return e.type === t;
 }
 const PRESET_PROBIOTICS = [
-  {name:'UltraBiotic 60', dose:'60 billion CFU · 1 capsule', img:'img/ultrabiotic-60.jpg'},
-  {name:'UltraFlora IBS Soothe', dose:'20 billion CFU · 1–2 capsules', img:'img/ultraflora-ibs.jpg'},
+  {name:'UltraBiotic 60', dose:'60 billion CFU · 1 capsule', img:'img/ultrabiotic-60.jpg', per:[1,'capsule',60,'billion CFU']},
+  {name:'UltraFlora IBS Soothe', dose:'20 billion CFU · 1–2 capsules', img:'img/ultraflora-ibs.jpg', per:[1,'capsule',20,'billion CFU']},
 ];
 const presetInfo = n => [...PRESET_MEDS, ...PRESET_PROBIOTICS].find(p => p.name.toLowerCase() === String(n || '').toLowerCase()) || {};
+/* 1X / 2X doses. 1X is one usual dose; the total multiplies each item's per-unit amount. */
+const UNITS = {capsule:['capsule','capsules'], tablet:['tablet','tablets'], caplet:['caplet','caplets'], gummy:['gummy','gummies'], scoop:['scoop','scoops'], serve:['serve','serves']};
+function doseInfo(name) {
+  const p = presetInfo(name);
+  if (p.per) { const [n, unit, amt, u, of] = p.per; return {n, unit, amt, u, of}; }
+  const m = String(name || '').match(/(\d+(?:\.\d+)?)\s*(mcg|mg|g|ml|iu)\b/i);
+  return m ? {n: 1, amt: Number(m[1]), u: m[2].toLowerCase() === 'iu' ? 'IU' : m[2].toLowerCase()} : {n: 1};
+}
+function doseTotal(name, x) {
+  const d = doseInfo(name), parts = [];
+  x = x || 1;
+  if (d.unit) { const c = d.n * x; parts.push(c + ' ' + UNITS[d.unit][c === 1 ? 0 : 1]); }
+  if (d.amt != null) parts.push((Math.round(d.amt * d.n * x * 100) / 100).toLocaleString('en-AU') + (/^[a-z]+$/i.test(d.u) && d.u.length <= 3 ? '' : ' ') + d.u + (d.of ? ' ' + d.of : ''));
+  return parts.join(' · ');
+}
+const doseText = (name, x) => [(x || 1) + 'X', doseTotal(name, x)].filter(Boolean).join(' · ');
+function doseRow(key, name, x) {
+  x = x || 1;
+  const tot = doseTotal(name, x);
+  return `<div class="dose-row"><span class="dose-n"><b>${esc(name)}</b><small>${tot ? esc(tot) : (x === 2 ? 'Double dose' : 'Usual dose')}</small></span>
+    <div class="seg" role="group" aria-label="Dose of ${esc(name)}">${[1,2].map(n =>
+      `<button type="button" data-dose="${esc(key)}" data-x="${n}" class="${x === n ? 'on' : ''}" aria-pressed="${x === n}">${n}X</button>`).join('')}</div></div>`;
+}
 function pickGrid(list, attr, selected) {
   return `<div class="picks">${list.map(m => {
     const p = presetInfo(m.name), img = m.img || p.img, sub = m.dose || p.dose || '';
@@ -598,10 +630,11 @@ function details(e) {
     case 'cigarette': if (e.count > 1) p.push(e.count + ' cigarettes'); break;
     case 'med':
       if (e.med) p.push(e.med);
+      if (e.x) p.push(doseText(e.med, e.x));
       if (e.kind) p.push(e.kind.toLowerCase());
       if (e.helped && e.helped !== 'Skip') p.push('helped: ' + e.helped.toLowerCase());
       break;
-    case 'probiotic': if (e.name) p.push(e.name); break;
+    case 'probiotic': if (e.name) p.push(e.name); if (e.x) p.push(doseText(e.name, e.x)); break;
     case 'bowel': if (e.kind) p.push(e.kind.toLowerCase()); break;
     case 'sleep': if (e.hours != null) p.push(hr1(e.hours)); if (e.quality) p.push(`quality ${e.quality}/5`); break;
     case 'stress': if (e.level) p.push(`${e.level}/5`); break;
@@ -791,6 +824,8 @@ function fieldsFor(e) {
         ${meds.length ? pickGrid(meds, 'med', sel) : ''}
         <input class="text-in" id="f-med" data-input="_other" value="${esc(e._other || '')}" placeholder="Something else? Type the name and dose" autocomplete="off" enterkeyhint="done">
       </div>`);
+      if (sel.length) out.push(`<div class="field"><div class="flabel">How much?<em>1X is one usual dose</em></div>
+        <div class="doses">${sel.map(n => doseRow(n, n, (e._x || {})[n])).join('')}</div></div>`);
       const single = sel.length === 1 && !e._other;
       const kind = single ? ((state.meds.find(m => m.name === sel[0]) || {}).kind || e.kind) : null;
       if (!curNew && single && kind === 'As needed') out.push(segField('helped', ['Yes','A bit','No'], e.helped, 'Did it help?'));
@@ -803,6 +838,8 @@ function fieldsFor(e) {
         ${state.probiotics.length ? pickGrid(state.probiotics, 'pro', [e.name]) : ''}
         <input class="text-in" id="f-pro" data-input="name" value="${esc(state.probiotics.some(p => p.name === e.name) ? '' : (e.name || ''))}" placeholder="Something else? Type its name" autocomplete="off" enterkeyhint="done">
       </div>`);
+      if (e.name) out.push(`<div class="field"><div class="flabel">How much?<em>1X is one usual dose</em></div>
+        <div class="doses">${doseRow('', e.name, e.x)}</div></div>`);
       break;
     case 'bowel': out.push(segField('kind', ['Normal','Loose','Hard'], e.kind, 'Type')); break;
     case 'sleep':
@@ -832,7 +869,7 @@ function updateSheetSub() {
 }
 function openSheet(e, isNew) {
   cur = e; curNew = isNew; delArmed = false;
-  if (e.type === 'med') { e._sel = e.med ? [e.med] : []; e._other = ''; if (e.med && !state.meds.some(m => m.name === e.med)) { e._sel = []; e._other = e.med; } }
+  if (e.type === 'med') { e._sel = e.med ? [e.med] : []; e._x = e.med ? {[e.med]: e.x || 1} : {}; e._other = ''; if (e.med && !state.meds.some(m => m.name === e.med)) { e._sel = []; e._other = e.med; } }
   renderSheet();
   $('#sheet-body').scrollTop = 0;
   show(sheet);
@@ -861,19 +898,21 @@ function commitAndClose() {
     const names = [...(e._sel || [])];
     const other = (e._other || '').trim();
     if (other && !names.some(n => n.toLowerCase() === other.toLowerCase())) names.push(other);
-    delete e._sel; delete e._other;
+    const xs = e._x || {}, xOf = n => (xs[n] === 2 ? 2 : 1);
+    delete e._sel; delete e._other; delete e._x;
     if (other && !state.meds.some(m => m.name.toLowerCase() === other.toLowerCase())) state.meds.push({name: other, kind: 'As needed'});
     const kindOf = n => (state.meds.find(m => m.name.toLowerCase() === n.toLowerCase()) || {}).kind || 'As needed';
     if (names.length) {
-      e.med = names[0]; e.kind = kindOf(names[0]);
+      e.med = names[0]; e.kind = kindOf(names[0]); e.x = xOf(names[0]);
       if (e.kind !== 'As needed') delete e.helped;
       names.slice(1).forEach((n, i) => {
-        const x = {id: uid() + i, type: 'med', t: e.t, med: n, kind: kindOf(n)};
+        const x = {id: uid() + i, type: 'med', t: e.t, med: n, kind: kindOf(n), x: xOf(n)};
         if (e.note) x.note = e.note;
         state.entries.push(x); extras.push(x);
       });
-    } else { delete e.med; }
+    } else { delete e.med; delete e.x; }
   }
+  if (e.type === 'probiotic') { if (e.name) e.x = e.x === 2 ? 2 : 1; else delete e.x; }
   ['food','med','name','note'].forEach(k => { if (typeof e[k] === 'string') { e[k] = e[k].trim(); if (!e[k]) delete e[k]; } });
   if (e.type === 'meal' && e.food) {
     const k = e.food.toLowerCase();
@@ -928,6 +967,11 @@ $('#sheet-body').addEventListener('click', ev => {
     const n = b.dataset.med, sel = e._sel || [];
     e._sel = curNew ? (sel.includes(n) ? sel.filter(x => x !== n) : [...sel, n]) : [n];
     const inp = $('#f-med'); if (inp) e._other = inp.value;
+  }
+  else if (b.dataset.dose != null) {
+    const x = b.dataset.x === '2' ? 2 : 1;
+    if (e.type === 'med') { e._x = e._x || {}; e._x[b.dataset.dose] = x; const inp = $('#f-med'); if (inp) e._other = inp.value; }
+    else e.x = x;
   }
   else if (b.dataset.pro) { e.name = e.name === b.dataset.pro ? undefined : b.dataset.pro; if (!e.name) delete e.name; }
   else return;
@@ -1021,6 +1065,10 @@ function decodePayload(text) {
   return [];
 }
 function hashStr(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+function importX(r) {
+  const v = r.x != null ? r.x : (r.dose != null ? r.dose : r.doses);
+  return String(v == null ? '' : v).trim().replace(/x$/i, '') === '2' ? 2 : 1;
+}
 function cleanImport(r) {
   if (!r || typeof r !== 'object') return null;
   let type = String(r.type || '').toLowerCase().trim();
@@ -1051,12 +1099,14 @@ function cleanImport(r) {
       e.med = known ? known.name : name;
       e.kind = known ? (known.kind || 'As needed') : (pick(r.kind, ['As needed','Regular']) || 'As needed');
       const h = pick(r.helped, ['Yes','A bit','No']); if (h && e.kind === 'As needed') e.helped = h;
+      if (e.med) e.x = importX(r);
       break;
     }
     case 'probiotic': {
       const name = str(r.name || r.med, 80);
       const known = name && state.probiotics.find(p => p.name.toLowerCase() === name.toLowerCase());
       e.name = known ? known.name : name;
+      if (e.name) e.x = importX(r);
       break;
     }
     case 'bowel': e.kind = pick(r.kind, ['Normal','Loose','Hard']); break;
@@ -1207,7 +1257,7 @@ function doctorText() {
     L.push('MEDICATION & SUPPLEMENTS');
     meds.forEach(m => {
       const r = m.yes + m.abit + m.no;
-      L.push(`- ${m.name}: taken ${m.n} ${m.n === 1 ? 'time' : 'times'}${m.kind ? ' (' + m.kind.toLowerCase() + ')' : ''}${r ? `. Helped: yes ${m.yes}, a bit ${m.abit}, no ${m.no}` : ''}`);
+      L.push(`- ${m.name}: taken ${m.n} ${m.n === 1 ? 'time' : 'times'}${m.doses !== m.n ? ` (${m.doses} doses in all${doseTotal(m.item, m.doses) ? ': ' + doseTotal(m.item, m.doses) : ''})` : ''}${m.kind ? ' (' + m.kind.toLowerCase() + ')' : ''}${r ? `. Helped: yes ${m.yes}, a bit ${m.abit}, no ${m.no}` : ''}`);
     });
     L.push('');
   }
@@ -1277,8 +1327,8 @@ function medStats(list) {
   const m = new Map();
   list.filter(e => e.type === 'med' || e.type === 'probiotic').forEach(e => {
     const name = e.type === 'probiotic' ? (e.name ? 'Probiotic: ' + e.name : 'Probiotic') : (e.med || 'Unnamed medication'), k = name.toLowerCase();
-    if (!m.has(k)) m.set(k, {name, n:0, yes:0, abit:0, no:0, kind: e.type === 'probiotic' ? '' : e.kind});
-    const s = m.get(k); s.n++;
+    if (!m.has(k)) m.set(k, {name, n:0, doses:0, yes:0, abit:0, no:0, kind: e.type === 'probiotic' ? '' : e.kind, item: e.type === 'probiotic' ? e.name : e.med});
+    const s = m.get(k); s.n++; s.doses += e.x === 2 ? 2 : 1;
     if (e.helped === 'Yes') s.yes++; else if (e.helped === 'A bit') s.abit++; else if (e.helped === 'No') s.no++;
   });
   return [...m.values()].sort((a,b) => b.n - a.n);
@@ -1451,7 +1501,7 @@ function renderPatterns() {
   if (meds.length) {
     parts.push(`<section class="block"><h2>Medication</h2><div class="card">${meds.map(m => {
       const r = m.yes + m.abit + m.no;
-      return `<div class="kv"><span>${esc(m.name)}</span><span>${m.n}× taken${r ? ` · helped ${m.yes + m.abit} of ${r}` : ''}</span></div>`;
+      return `<div class="kv"><span>${esc(m.name)}</span><span>${m.n}× taken${m.doses !== m.n ? ` · ${m.doses} doses` : ''}${r ? ` · helped ${m.yes + m.abit} of ${r}` : ''}</span></div>`;
     }).join('')}</div></section>`);
   }
 

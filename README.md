@@ -6,7 +6,7 @@ A one-tap stomach symptom tracker that runs in your phone's browser and saves to
 
 - **Symptoms:** cramps, severe cramps, nausea and morning stomach irritation, each with an optional 1–5 severity
 - **Food & drink:** meals (what you ate, meal type, portion size, trigger tags), coffee, alcohol and water
-- **Medication & body:** medication (saved meds become one-tap, and as-needed meds get a "did it help?" follow-up), bowel movements, sleep, stress and exercise
+- **Medication & body:** medication (saved meds become one-tap with a 1X or 2X dose that shows the total, and as-needed meds get a "did it help?" follow-up), bowel movements, sleep, stress and exercise
 
 Each tap saves straight away with the date and time. A detail sheet then opens for severity, notes or a corrected time, or you can ignore it.
 

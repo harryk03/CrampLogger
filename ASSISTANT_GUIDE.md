@@ -30,8 +30,8 @@ Every entry needs `type` and `time`.
 | `water` | `count` (1–20), `unit`: `glass` or `bottle` |
 | `alcohol` | `count`: standard drinks (1–40) |
 | `cigarette` | `count` (1–40) |
-| `med` (medication or supplement) | `med`: the name (use one of the exact names below when it matches), `helped`: `Yes` / `A bit` / `No` |
-| `probiotic` | `name`: `UltraBiotic 60` or `UltraFlora IBS Soothe`, or another name |
+| `med` (medication or supplement) | `med`: the name (use one of the exact names below when it matches), `x`: `1` or `2` (1X is one usual dose, 2X is a double dose; leave it out for 1X), `helped`: `Yes` / `A bit` / `No` |
+| `probiotic` | `name`: `UltraBiotic 60` or `UltraFlora IBS Soothe`, or another name, `x`: `1` or `2` |
 | `bowel` | `kind`: `Normal` / `Loose` / `Hard` |
 | `sleep` | `hours` (0–16, in half hours), `quality`: 1–5 |
 | `stress` | `level`: 1–5 |
@@ -56,6 +56,7 @@ Every entry needs `type` and `time`.
 - Buscopan 10mg
 - Activated Charcoal
 - Ferro Supreme
+- Iron Gummies
 - Total Restore
 - Aloe Juice
 - Clinical Gut Relief
