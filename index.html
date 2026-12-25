@@ -1207,7 +1207,7 @@ async function inboxCall(fn, body) {
   try {
     const r = await fetch(INBOX_API + fn, {method: 'POST', cache: 'no-store', signal: ctl ? ctl.signal : undefined,
       headers: {'apikey': INBOX_PUBLIC_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) { const err = new Error('HTTP ' + r.status); err.status = r.status; throw err; }
     return await r.json();
   } finally { if (timer) clearTimeout(timer); }
 }
@@ -1231,7 +1231,7 @@ async function inboxPull(manual) {
       inbox.checked = Date.now();
       if (rows.length < 500) break;
     }
-  } catch (e) { inbox.problem = 'offline'; }
+  } catch (e) { inbox.problem = e && e.status ? 'error' : 'offline'; }
   inboxBusy = false;
   if (added.length) {
     state.entries.push(...added); save();
@@ -1253,7 +1253,7 @@ async function inboxLink() {
     const res = await inboxCall('cramplogger_link', {p_key: key, p_label: dev});
     if (res && res.ok) { inbox = {key, after: 0, count: 0, linked: Date.now()}; inboxSave(); toast('Phone linked. Checking your inbox…'); inboxPull(true); }
     else toast(res && res.error === 'closed' ? 'Linking is closed. Ask Claude to open it again, then tap Link.' : 'Couldn’t link. Try again in a moment.');
-  } catch (e) { toast('Couldn’t reach the inbox. Check your connection.'); }
+  } catch (e) { toast(e && e.status ? 'The inbox had a problem. Try again in a moment.' : 'Couldn’t reach the inbox. Check your connection.'); }
   btn.disabled = false;
   renderMore();
 }
