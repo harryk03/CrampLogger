@@ -346,6 +346,18 @@ input[type="datetime-local"].text-in{min-height:46px}
     </section>
 
     <section class="block">
+      <h2>Inbox</h2>
+      <div class="list">
+        <div class="li"><div class="t"><span id="inbox-title">Not linked</span><small id="inbox-note">Link this phone once and entries Claude adds for you appear here on their own.</small></div></div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button type="button" class="btn primary grow" id="inbox-link">Link this phone</button>
+        <button type="button" class="btn grow" id="inbox-check" hidden>Check now</button>
+        <button type="button" class="btn" id="inbox-unlink" hidden>Unlink</button>
+      </div>
+    </section>
+
+    <section class="block">
       <h2>Backup</h2>
       <div class="list">
         <div class="li"><div class="t"><span>Your data stays on this phone</span><small>Copy a backup now and then and keep it somewhere safe, such as Notes or a message to yourself.</small></div></div>
@@ -1180,6 +1192,91 @@ $('#isheet-add').addEventListener('click', () => {
   });
 });
 
+/* ---------- inbox: entries an assistant adds for you ----------
+   The inbox lives in Supabase. The publishable key below is public by design: on its own it can't read anything.
+   Reading needs this phone's own random key, made on the phone when you tap Link and kept only on the phone
+   (separately from the backup). The server stores just a hash of it. If the inbox can't be reached, nothing changes. */
+const INBOX_API = 'https://lqkptabugnieusbrhclb.supabase.co/rest/v1/rpc/';
+const INBOX_PUBLIC_KEY = 'sb_publishable_jWjfDROElWWMrQ8tvL4FHw_ey-kYBTN';
+const INBOX_STORE = 'cramplogger.inbox';
+let inbox = (() => { try { return JSON.parse(localStorage.getItem(INBOX_STORE)) || {}; } catch (e) { return {}; } })();
+function inboxSave() { try { localStorage.setItem(INBOX_STORE, JSON.stringify(inbox)); } catch (e) {} }
+async function inboxCall(fn, body) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
+  try {
+    const r = await fetch(INBOX_API + fn, {method: 'POST', cache: 'no-store', signal: ctl ? ctl.signal : undefined,
+      headers: {'apikey': INBOX_PUBLIC_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { if (timer) clearTimeout(timer); }
+}
+let inboxBusy = false, inboxLastTry = 0;
+async function inboxPull(manual) {
+  if (!inbox.key || inboxBusy) return;
+  if (!manual && Date.now() - inboxLastTry < 30000) return;
+  inboxBusy = true; inboxLastTry = Date.now();
+  const added = [];
+  try {
+    for (let round = 0; round < 10; round++) {
+      const res = await inboxCall('cramplogger_pull', {p_key: inbox.key, p_after: inbox.after || 0});
+      if (!res || !res.ok) { inbox.problem = res && res.error === 'not_linked' ? 'not_linked' : 'error'; break; }
+      const rows = Array.isArray(res.rows) ? res.rows : [];
+      rows.forEach(r => {
+        const e = cleanImport(r && r.entry);
+        if (e && !byId(e.id) && !added.some(x => x.id === e.id)) added.push(e);
+        inbox.after = Math.max(inbox.after || 0, Number(r && r.seq) || 0);
+      });
+      delete inbox.problem;
+      inbox.checked = Date.now();
+      if (rows.length < 500) break;
+    }
+  } catch (e) { inbox.problem = 'offline'; }
+  inboxBusy = false;
+  if (added.length) {
+    state.entries.push(...added); save();
+    inbox.count = (inbox.count || 0) + added.length;
+    if (!openSheetEl) render();
+    toast(`Added ${added.length} ${added.length === 1 ? 'entry' : 'entries'} from your inbox`, 'Undo', () => {
+      const ids = new Set(added.map(e => e.id)); state.entries = state.entries.filter(e => !ids.has(e.id)); save(); render(); toast('Removed');
+    });
+  } else if (manual) toast(inbox.problem === 'offline' ? 'Couldn’t reach the inbox. Check your connection.'
+    : inbox.problem === 'not_linked' ? 'This phone isn’t linked any more.' : inbox.problem ? 'The inbox didn’t answer. Try again later.' : 'Nothing new in your inbox');
+  inboxSave();
+  if (tab === 'more' && !openSheetEl) renderMore();
+}
+async function inboxLink() {
+  const btn = $('#inbox-link'); btn.disabled = true;
+  try {
+    const key = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const dev = (/iPhone|iPad|Android|Mac|Windows/.exec(navigator.userAgent) || ['Phone'])[0];
+    const res = await inboxCall('cramplogger_link', {p_key: key, p_label: dev});
+    if (res && res.ok) { inbox = {key, after: 0, count: 0, linked: Date.now()}; inboxSave(); toast('Phone linked. Checking your inbox…'); inboxPull(true); }
+    else toast(res && res.error === 'closed' ? 'Linking is closed. Ask Claude to open it again, then tap Link.' : 'Couldn’t link. Try again in a moment.');
+  } catch (e) { toast('Couldn’t reach the inbox. Check your connection.'); }
+  btn.disabled = false;
+  renderMore();
+}
+async function inboxUnlink() {
+  const key = inbox.key;
+  inbox = {}; inboxSave(); renderMore(); toast('Phone unlinked');
+  try { if (key) await inboxCall('cramplogger_unlink', {p_key: key}); } catch (e) {}
+}
+function renderInbox() {
+  const linked = !!inbox.key && inbox.problem !== 'not_linked';
+  $('#inbox-title').textContent = !inbox.key ? 'Not linked' : linked ? 'Linked' : 'No longer linked';
+  const ago = inbox.checked ? `Last checked ${dayLabel(inbox.checked).toLowerCase()} at ${fmtTime(inbox.checked)}.` : 'Not checked yet.';
+  $('#inbox-note').textContent = !inbox.key ? 'Link this phone once and entries Claude adds for you appear here on their own.'
+    : !linked ? 'Tap Link to connect this phone again.'
+    : `${ago} ${inbox.count || 0} added from your inbox so far.${inbox.problem === 'offline' ? ' Couldn’t reach it last time.' : ''}`;
+  $('#inbox-link').hidden = linked;
+  $('#inbox-check').hidden = !linked;
+  $('#inbox-unlink').hidden = !inbox.key;
+}
+$('#inbox-link').addEventListener('click', inboxLink);
+$('#inbox-check').addEventListener('click', () => inboxPull(true));
+$('#inbox-unlink').addEventListener('click', inboxUnlink);
+
 /* ---------- HISTORY ---------- */
 let hFilter = 'all', range = '30';
 const rangeStart = () => range === 'all' ? -Infinity : startOfDay(Date.now()) - (Number(range) - 1) * DAY;
@@ -1531,6 +1628,7 @@ function renderMore() {
   $('#sample-note').textContent = hasSample
     ? 'Sample entries are in your history and patterns. Remove them before you start logging for real.'
     : 'Adds two weeks of made-up entries so you can see Patterns working. Marked “Sample” and removable in one tap.';
+  renderInbox();
   $('#btn-wipe').textContent = wipeArmed ? 'Tap again to erase everything' : 'Erase all data';
 }
 $('#med-list').addEventListener('click', ev => {
@@ -1632,6 +1730,9 @@ buildTiles();
 if (!checkImportHash()) setTab((location.hash || '#log').slice(1), false);
 setInterval(() => { if (tab === 'log' && !openSheetEl) renderLog(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !openSheetEl) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) inboxPull(false); });
+setInterval(() => { if (!document.hidden) inboxPull(false); }, 5 * 60000);
+inboxPull(false);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}

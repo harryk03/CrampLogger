@@ -28,4 +28,8 @@ It works offline after the first load.
 
 Everything is stored in the browser's `localStorage` on your device. Use **More → Copy backup** now and then, and restore by pasting the backup into **More → Restore**.
 
+## Inbox
+
+An assistant can add entries for you without any pasting. Tap **More → Inbox → Link this phone** once. The phone makes its own random key and keeps it on the phone (it is not in the backup); the server keeps only a hash of it. Each time the app opens, it checks the inbox and adds anything new, skipping entries it already has. If the inbox can't be reached, the app works exactly as before.
+
 Patterns show what tends to come before symptoms in your own logs. They are not a diagnosis.
